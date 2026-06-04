@@ -1,0 +1,1063 @@
+import { useState } from "react";
+
+// --- CONFIGURAÇÃO GLOBAL (editável pelo painel Admin) ----------------------
+const CONFIG_DEFAULT = {
+  whatsapp: "5511999999999",
+  email_contato: "contato@neuroatendimento.com.br",
+  nome_empresa: "NeuroMind Consultoria",
+  slogan: "Ciência aplicada ao seu potencial",
+  senha_admin: "neuro2024",
+  servicos_pf: [
+    "Avaliação Neuropsicológica",
+    "Coaching Baseado em Neurociência",
+    "Gestão Emocional",
+    "Desenvolvimento de Alta Performance",
+    "Terapia Cognitivo-Comportamental",
+    "Mindfulness & Neuroplasticidade",
+  ],
+  servicos_pj: [
+    "Diagnóstico Organizacional Neuro",
+    "Treinamento de Liderança Neurocientífica",
+    "Gestão de Equipes de Alta Performance",
+    "Cultura Organizacional & Neurociência",
+    "Programas de Bem-Estar Corporativo",
+    "Assessments de Talentos & Competências",
+    "Consultoria em Inteligência Emocional",
+    "Workshop de Tomada de Decisão",
+  ],
+  areas_empresa: [
+    "Tecnologia & Inovação","Saúde & Bem-Estar","Educação & Treinamento",
+    "Varejo & Comércio","Indústria & Manufatura","Financeiro & Seguros",
+    "Jurídico & Compliance","Comunicação & Marketing","Construção Civil & Engenharia",
+    "Agronegócio","Startups & Aceleradoras","Outro",
+  ],
+};
+
+const faixasEtarias = ["18–25 anos","26–35 anos","36–45 anos","46–55 anos","56–65 anos","65+ anos"];
+const faixasPreco = [
+  { label: "R$ 0 – R$ 250", value: "0-250" },
+  { label: "R$ 250 – R$ 10.000", value: "250-10000" },
+  { label: "R$ 10.000 – R$ 100.000", value: "10000-100000" },
+];
+const numFuncionarios = ["1–10","11–50","51–200","201–500","501–1000","1000+"];
+
+// --- ESTILOS BASE ----------------------------------------------------------
+const inputStyle = {
+  width:"100%", background:"#0a1e2d", border:"1.5px solid #1e4a5e",
+  borderRadius:10, padding:"11px 14px", color:"#e0f4f0",
+  fontSize:14, outline:"none", boxSizing:"border-box",
+};
+const selectStyle = {...inputStyle, cursor:"pointer", appearance:"auto"};
+const textareaStyle = {...inputStyle, minHeight:90, resize:"vertical", fontFamily:"inherit"};
+
+// --- COMPONENTES AUXILIARES ------------------------------------------------
+function StepDots({ total, current }) {
+  return (
+    <div style={{display:"flex",gap:6,justifyContent:"center",margin:"14px 0 2px"}}>
+      {Array.from({length:total}).map((_,i)=>(
+        <div key={i} style={{
+          width: i===current ? 26:9, height:9, borderRadius:5,
+          background: i===current?"#00e5c8": i<current?"#00b09b":"#1a3a4a",
+          transition:"all .3s",
+        }}/>
+      ))}
+    </div>
+  );
+}
+
+function Field({label, children, required}) {
+  return (
+    <div style={{marginBottom:14}}>
+      <label style={{display:"block",fontSize:12,color:"#7ab8b0",marginBottom:5,letterSpacing:".04em",textTransform:"uppercase"}}>
+        {label}{required&&<span style={{color:"#00e5c8",marginLeft:3}}>*</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function Btn({children,onClick,variant="primary",style={},disabled,full}) {
+  const base = {
+    border:"none", borderRadius:11, padding:"12px 22px",
+    fontFamily:"inherit", fontWeight:700, fontSize:14,
+    cursor:disabled?"not-allowed":"pointer",
+    transition:"all .2s", display:"inline-flex", alignItems:"center",
+    justifyContent:"center", gap:7,
+    opacity:disabled?.45:1,
+    width:full?"100%":"auto",
+  };
+  const variants = {
+    primary:{background:"linear-gradient(135deg,#00e5c8,#00b09b)",color:"#061824"},
+    secondary:{background:"#0a1e2d",border:"1.5px solid #1e4a5e",color:"#7ab8b0"},
+    ghost:{background:"transparent",color:"#00e5c8",fontSize:13,padding:"8px 2px"},
+    whatsapp:{background:"#25d366",color:"#fff"},
+    admin:{background:"linear-gradient(135deg,#7c3aed,#5b21b6)",color:"#fff"},
+    config:{background:"linear-gradient(135deg,#f59e0b,#d97706)",color:"#1a0a00"},
+    danger:{background:"#dc2626",color:"#fff"},
+    success:{background:"linear-gradient(135deg,#10b981,#059669)",color:"#fff"},
+  };
+  return (
+    <button style={{...base,...variants[variant],...style}} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  );
+}
+
+// -- CheckBox corrigido com pointer-events no label -------------------------
+function CheckBox({label, checked, onChange}) {
+  return (
+    <div
+      onClick={onChange}
+      style={{
+        display:"flex", alignItems:"center", gap:10, cursor:"pointer",
+        padding:"7px 10px", borderRadius:9, marginBottom:4,
+        background: checked?"rgba(0,229,200,.08)":"transparent",
+        border: `1.5px solid ${checked?"#00e5c8":"#1a3a4a"}`,
+        transition:"all .2s", userSelect:"none",
+      }}
+    >
+      <div style={{
+        width:20, height:20, borderRadius:5, flexShrink:0,
+        border:`2px solid ${checked?"#00e5c8":"#2a5a6a"}`,
+        background: checked?"#00e5c8":"transparent",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        transition:"all .2s",
+      }}>
+        {checked&&<span style={{color:"#061824",fontSize:12,fontWeight:900,lineHeight:1}}>?</span>}
+      </div>
+      <span style={{color: checked?"#e0f4f0":"#7ab8b0", fontSize:13}}>{label}</span>
+    </div>
+  );
+}
+
+// -- RadioGroup corrigido: cada opção é um div clicável, não button dentro de form -
+function RadioGroup({options, value, onChange, columns=1}) {
+  return (
+    <div style={{display:"grid", gridTemplateColumns:`repeat(${columns},1fr)`, gap:7}}>
+      {options.map(opt => {
+        const v = typeof opt==="object"?opt.value:opt;
+        const l = typeof opt==="object"?opt.label:opt;
+        const sel = value===v;
+        return (
+          <div key={v} onClick={()=>onChange(v)} style={{
+            background: sel?"linear-gradient(135deg,#00e5c8,#00b09b)":"#0a1e2d",
+            border:`1.5px solid ${sel?"#00e5c8":"#1a3a4a"}`,
+            borderRadius:10, padding:"10px 12px",
+            color: sel?"#061824":"#7ab8b0",
+            fontWeight: sel?700:400, fontSize:13,
+            cursor:"pointer", transition:"all .2s", userSelect:"none",
+            display:"flex", alignItems:"center", gap:7,
+          }}>
+            <div style={{
+              width:14, height:14, borderRadius:"50%", flexShrink:0,
+              border:`2px solid ${sel?"#061824":"#2a5a6a"}`,
+              background: sel?"#061824":"transparent",
+              display:"flex", alignItems:"center", justifyContent:"center",
+            }}>
+              {sel&&<div style={{width:6,height:6,borderRadius:"50%",background:"#00e5c8"}}/>}
+            </div>
+            {l}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// --- PAINEL DE CONFIGURAÇÃO ------------------------------------------------
+function PainelConfig({cfg, setCfg, onClose}) {
+  const [tab, setTab] = useState("geral");
+  const [novoSvcPF, setNovoSvcPF] = useState("");
+  const [novoSvcPJ, setNovoSvcPJ] = useState("");
+  const [novaArea, setNovaArea] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  const save = () => { setSaved(true); setTimeout(()=>setSaved(false),2000); };
+
+  const addItem = (key, val, clear) => {
+    if(!val.trim()) return;
+    setCfg(p=>({...p,[key]:[...p[key],val.trim()]}));
+    clear("");
+  };
+  const removeItem = (key, idx) => setCfg(p=>({...p,[key]:p[key].filter((_,i)=>i!==idx)}));
+
+  const tabs = [
+    {id:"geral",icon:"??",label:"Geral"},
+    {id:"pf",icon:"??",label:"Serv. PF"},
+    {id:"pj",icon:"??",label:"Serv. PJ"},
+    {id:"areas",icon:"???",label:"Áreas"},
+    {id:"acesso",icon:"??",label:"Acesso"},
+  ];
+
+  return (
+    <div style={{
+      position:"fixed",inset:0,background:"rgba(0,0,0,.75)",
+      display:"flex",alignItems:"center",justifyContent:"center",
+      zIndex:1000, padding:16,
+    }}>
+      <div style={{
+        width:"100%",maxWidth:560,
+        background:"#071420", border:"1.5px solid #1e4a5e",
+        borderRadius:20, maxHeight:"90vh", overflow:"hidden",
+        display:"flex",flexDirection:"column",
+        boxShadow:"0 20px 60px rgba(0,0,0,.6)",
+      }}>
+        {/* Header */}
+        <div style={{
+          padding:"18px 22px 14px",
+          borderBottom:"1px solid #1a3a4a",
+          display:"flex",alignItems:"center",justifyContent:"space-between",
+          background:"linear-gradient(135deg,rgba(245,158,11,.06),transparent)",
+        }}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <span style={{fontSize:22}}>??</span>
+            <div>
+              <p style={{color:"#f59e0b",fontWeight:800,fontSize:16,margin:0}}>Configurações</p>
+              <p style={{color:"#7ab8b0",fontSize:11,margin:0}}>Personalize o sistema</p>
+            </div>
+          </div>
+          <button onClick={onClose} style={{
+            background:"#0a1e2d",border:"1px solid #1e4a5e",
+            borderRadius:8,color:"#7ab8b0",cursor:"pointer",
+            padding:"6px 12px",fontSize:13,fontFamily:"inherit",
+          }}>? Fechar</button>
+        </div>
+
+        {/* Tabs */}
+        <div style={{display:"flex",borderBottom:"1px solid #1a3a4a",flexShrink:0}}>
+          {tabs.map(t=>(
+            <button key={t.id} onClick={()=>setTab(t.id)} style={{
+              flex:1, background:tab===t.id?"rgba(245,158,11,.1)":"transparent",
+              border:"none", borderBottom:tab===t.id?"2px solid #f59e0b":"2px solid transparent",
+              color:tab===t.id?"#f59e0b":"#4a7a80",
+              padding:"10px 4px", cursor:"pointer",
+              fontFamily:"inherit",fontSize:11,fontWeight:tab===t.id?700:400,
+            }}>
+              <div>{t.icon}</div>
+              <div>{t.label}</div>
+            </button>
+          ))}
+        </div>
+
+        {/* Conteúdo */}
+        <div style={{overflowY:"auto",padding:"20px 22px",flex:1}}>
+          {tab==="geral"&&(
+            <div>
+              {[
+                {k:"nome_empresa",l:"Nome da Empresa"},
+                {k:"slogan",l:"Slogan"},
+                {k:"whatsapp",l:"WhatsApp (só números)"},
+                {k:"email_contato",l:"E-mail de Contato"},
+              ].map(({k,l})=>(
+                <Field key={k} label={l}>
+                  <input style={inputStyle} value={cfg[k]}
+                    onChange={e=>setCfg(p=>({...p,[k]:e.target.value}))} />
+                </Field>
+              ))}
+            </div>
+          )}
+
+          {tab==="pf"&&(
+            <div>
+              <p style={{color:"#7ab8b0",fontSize:12,marginBottom:12}}>
+                Serviços disponíveis para Pessoa Física
+              </p>
+              {cfg.servicos_pf.map((s,i)=>(
+                <div key={i} style={{
+                  display:"flex",alignItems:"center",gap:8,marginBottom:6,
+                  background:"#0a1e2d",borderRadius:9,padding:"8px 12px",
+                  border:"1px solid #1a3a4a",
+                }}>
+                  <span style={{color:"#e0f4f0",fontSize:13,flex:1}}>?? {s}</span>
+                  <button onClick={()=>removeItem("servicos_pf",i)} style={{
+                    background:"rgba(220,38,38,.15)",border:"1px solid #dc2626",
+                    borderRadius:6,color:"#dc2626",cursor:"pointer",
+                    padding:"3px 8px",fontSize:11,fontFamily:"inherit",
+                  }}>?</button>
+                </div>
+              ))}
+              <div style={{display:"flex",gap:8,marginTop:12}}>
+                <input style={{...inputStyle,flex:1}} placeholder="Novo serviço PF..."
+                  value={novoSvcPF} onChange={e=>setNovoSvcPF(e.target.value)}
+                  onKeyDown={e=>e.key==="Enter"&&addItem("servicos_pf",novoSvcPF,setNovoSvcPF)} />
+                <Btn variant="success" onClick={()=>addItem("servicos_pf",novoSvcPF,setNovoSvcPF)}
+                  style={{padding:"11px 16px"}}>+ Add</Btn>
+              </div>
+            </div>
+          )}
+
+          {tab==="pj"&&(
+            <div>
+              <p style={{color:"#7ab8b0",fontSize:12,marginBottom:12}}>
+                Serviços disponíveis para Empresas
+              </p>
+              {cfg.servicos_pj.map((s,i)=>(
+                <div key={i} style={{
+                  display:"flex",alignItems:"center",gap:8,marginBottom:6,
+                  background:"#0a1e2d",borderRadius:9,padding:"8px 12px",
+                  border:"1px solid #1a3a4a",
+                }}>
+                  <span style={{color:"#e0f4f0",fontSize:13,flex:1}}>?? {s}</span>
+                  <button onClick={()=>removeItem("servicos_pj",i)} style={{
+                    background:"rgba(220,38,38,.15)",border:"1px solid #dc2626",
+                    borderRadius:6,color:"#dc2626",cursor:"pointer",
+                    padding:"3px 8px",fontSize:11,fontFamily:"inherit",
+                  }}>?</button>
+                </div>
+              ))}
+              <div style={{display:"flex",gap:8,marginTop:12}}>
+                <input style={{...inputStyle,flex:1}} placeholder="Novo serviço PJ..."
+                  value={novoSvcPJ} onChange={e=>setNovoSvcPJ(e.target.value)}
+                  onKeyDown={e=>e.key==="Enter"&&addItem("servicos_pj",novoSvcPJ,setNovoSvcPJ)} />
+                <Btn variant="success" onClick={()=>addItem("servicos_pj",novoSvcPJ,setNovoSvcPJ)}
+                  style={{padding:"11px 16px"}}>+ Add</Btn>
+              </div>
+            </div>
+          )}
+
+          {tab==="areas"&&(
+            <div>
+              <p style={{color:"#7ab8b0",fontSize:12,marginBottom:12}}>
+                Áreas de atuação disponíveis para empresas
+              </p>
+              {cfg.areas_empresa.map((a,i)=>(
+                <div key={i} style={{
+                  display:"flex",alignItems:"center",gap:8,marginBottom:6,
+                  background:"#0a1e2d",borderRadius:9,padding:"8px 12px",
+                  border:"1px solid #1a3a4a",
+                }}>
+                  <span style={{color:"#e0f4f0",fontSize:13,flex:1}}>?? {a}</span>
+                  <button onClick={()=>removeItem("areas_empresa",i)} style={{
+                    background:"rgba(220,38,38,.15)",border:"1px solid #dc2626",
+                    borderRadius:6,color:"#dc2626",cursor:"pointer",
+                    padding:"3px 8px",fontSize:11,fontFamily:"inherit",
+                  }}>?</button>
+                </div>
+              ))}
+              <div style={{display:"flex",gap:8,marginTop:12}}>
+                <input style={{...inputStyle,flex:1}} placeholder="Nova área..."
+                  value={novaArea} onChange={e=>setNovaArea(e.target.value)}
+                  onKeyDown={e=>e.key==="Enter"&&addItem("areas_empresa",novaArea,setNovaArea)} />
+                <Btn variant="success" onClick={()=>addItem("areas_empresa",novaArea,setNovaArea)}
+                  style={{padding:"11px 16px"}}>+ Add</Btn>
+              </div>
+            </div>
+          )}
+
+          {tab==="acesso"&&(
+            <div>
+              <div style={{
+                background:"rgba(245,158,11,.07)",border:"1px solid rgba(245,158,11,.2)",
+                borderRadius:12,padding:14,marginBottom:16,
+              }}>
+                <p style={{color:"#f59e0b",fontSize:12,margin:0}}>
+                  ?? A senha é armazenada apenas na sessão atual. Em produção, use autenticação segura.
+                </p>
+              </div>
+              <Field label="Alterar Senha Admin">
+                <input style={inputStyle} type="password"
+                  placeholder="Nova senha..."
+                  onChange={e=>setCfg(p=>({...p,senha_admin:e.target.value}))} />
+              </Field>
+            </div>
+          )}
+        </div>
+
+        {/* Footer salvar */}
+        <div style={{
+          padding:"14px 22px", borderTop:"1px solid #1a3a4a",
+          display:"flex",justifyContent:"flex-end",gap:10,
+        }}>
+          <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
+          <Btn variant="config" onClick={save}>
+            {saved?"? Salvo!":"?? Salvar Configurações"}
+          </Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- PAINEL ADMINISTRADOR --------------------------------------------------
+function PainelAdmin({leads, cfg, onClose, onOpenConfig}) {
+  const [filtro, setFiltro] = useState("todos");
+  const [detalhe, setDetalhe] = useState(null);
+
+  const filtered = leads.filter(l => filtro==="todos" ? true : l.tipo===filtro);
+
+  return (
+    <div style={{
+      position:"fixed",inset:0,background:"rgba(0,0,0,.8)",
+      display:"flex",alignItems:"center",justifyContent:"center",
+      zIndex:900, padding:16,
+    }}>
+      <div style={{
+        width:"100%",maxWidth:600,
+        background:"#071420",border:"1.5px solid #2a1a6e",
+        borderRadius:20, maxHeight:"90vh", overflow:"hidden",
+        display:"flex",flexDirection:"column",
+        boxShadow:"0 20px 60px rgba(0,0,0,.7)",
+      }}>
+        {/* Header */}
+        <div style={{
+          padding:"18px 22px 14px",borderBottom:"1px solid #1a2a5a",
+          background:"linear-gradient(135deg,rgba(124,58,237,.1),transparent)",
+          display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10,
+        }}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <span style={{fontSize:24}}>???</span>
+            <div>
+              <p style={{color:"#a78bfa",fontWeight:800,fontSize:16,margin:0}}>
+                Painel Administrador
+              </p>
+              <p style={{color:"#7ab8b0",fontSize:11,margin:0}}>
+                {leads.length} avaliação(ões) recebida(s)
+              </p>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:8}}>
+            <Btn variant="config" onClick={onOpenConfig} style={{padding:"9px 14px",fontSize:13}}>
+              ?? Config
+            </Btn>
+            <button onClick={onClose} style={{
+              background:"#0a1e2d",border:"1px solid #2a1a6e",
+              borderRadius:8,color:"#a78bfa",cursor:"pointer",
+              padding:"9px 14px",fontSize:13,fontFamily:"inherit",fontWeight:700,
+            }}>? Sair</button>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,padding:"14px 22px 0"}}>
+          {[
+            {l:"Total",v:leads.length,c:"#a78bfa"},
+            {l:"Pessoas",v:leads.filter(x=>x.tipo==="pf").length,c:"#00e5c8"},
+            {l:"Empresas",v:leads.filter(x=>x.tipo==="pj").length,c:"#f59e0b"},
+          ].map(s=>(
+            <div key={s.l} style={{
+              background:"#0a1e2d",borderRadius:12,padding:"12px 14px",
+              border:`1px solid ${s.c}33`,textAlign:"center",
+            }}>
+              <p style={{color:s.c,fontSize:22,fontWeight:800,margin:0}}>{s.v}</p>
+              <p style={{color:"#4a7a80",fontSize:11,margin:0}}>{s.l}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Filtros */}
+        <div style={{display:"flex",gap:8,padding:"12px 22px 0"}}>
+          {["todos","pf","pj"].map(f=>(
+            <button key={f} onClick={()=>setFiltro(f)} style={{
+              background:filtro===f?"rgba(167,139,250,.15)":"transparent",
+              border:`1px solid ${filtro===f?"#a78bfa":"#1a2a5a"}`,
+              borderRadius:8,color:filtro===f?"#a78bfa":"#4a7a80",
+              padding:"6px 14px",cursor:"pointer",fontSize:12,
+              fontFamily:"inherit",fontWeight:filtro===f?700:400,
+            }}>
+              {f==="todos"?"Todos":f==="pf"?"?? PF":"?? PJ"}
+            </button>
+          ))}
+        </div>
+
+        {/* Lista */}
+        <div style={{overflowY:"auto",padding:"12px 22px 20px",flex:1}}>
+          {filtered.length===0&&(
+            <div style={{textAlign:"center",padding:"40px 0",color:"#2a5a6a"}}>
+              <p style={{fontSize:32}}>??</p>
+              <p>Nenhuma avaliação ainda</p>
+            </div>
+          )}
+          {filtered.map((lead,i)=>(
+            <div key={i} style={{
+              background:"#0a1e2d",borderRadius:12,padding:"12px 16px",
+              marginBottom:8,border:"1px solid #1a3a4a",
+              cursor:"pointer",transition:"border .2s",
+            }}
+              onClick={()=>setDetalhe(detalhe===i?null:i)}
+              onMouseEnter={e=>e.currentTarget.style.borderColor="#a78bfa"}
+              onMouseLeave={e=>e.currentTarget.style.borderColor="#1a3a4a"}
+            >
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10}}>
+                  <span style={{fontSize:20}}>{lead.tipo==="pf"?"??":"??"}</span>
+                  <div>
+                    <p style={{color:"#e0f4f0",fontWeight:700,fontSize:14,margin:0}}>
+                      {lead.tipo==="pf"?lead.dados.nome:lead.dados.razaoSocial}
+                    </p>
+                    <p style={{color:"#4a7a80",fontSize:11,margin:0}}>
+                      {lead.tipo==="pf"?lead.dados.email:lead.dados.email}
+                      {" · "}{new Date(lead.ts).toLocaleDateString("pt-BR")}
+                    </p>
+                  </div>
+                </div>
+                <span style={{
+                  background:`${lead.tipo==="pf"?"#00e5c8":"#f59e0b"}22`,
+                  color:lead.tipo==="pf"?"#00e5c8":"#f59e0b",
+                  fontSize:10,fontWeight:700,padding:"3px 8px",borderRadius:20,
+                }}>
+                  {lead.tipo==="pf"?"PF":"PJ"}
+                </span>
+              </div>
+
+              {detalhe===i&&(
+                <div style={{marginTop:12,borderTop:"1px solid #1a3a4a",paddingTop:12}}>
+                  {Object.entries(lead.dados).map(([k,v])=>{
+                    if(!v || (Array.isArray(v)&&v.length===0)) return null;
+                    const labels = {
+                      nome:"Nome",cpf:"CPF",telefone:"Telefone",email:"E-mail",
+                      faixaEtaria:"Faixa Etária",genero:"Gênero",
+                      problema:"Problema/Desafio",solucao:"Solução Buscada",
+                      faixaPreco:"Faixa de Investimento",servicos:"Serviços",
+                      aceitaEmail:"Aceita E-mail",aceitaWhatsapp:"Aceita WhatsApp",
+                      razaoSocial:"Razão Social",cnpj:"CNPJ",responsavel:"Responsável",
+                      cargo:"Cargo",areAtuacao:"Área de Atuação",numFunc:"Funcionários",
+                      desafio:"Desafio",objetivo:"Objetivo",
+                    };
+                    const label = labels[k] || k;
+                    const display = Array.isArray(v)?v.join(", "):v===true?"Sim":v===false?"Não":v;
+                    const fp = faixasPreco.find(f=>f.value===v);
+                    return (
+                      <div key={k} style={{
+                        display:"flex",gap:8,marginBottom:4,fontSize:12,
+                      }}>
+                        <span style={{color:"#4a7a80",minWidth:130,flexShrink:0}}>{label}:</span>
+                        <span style={{color:"#c0e8e0"}}>{fp?fp.label:display}</span>
+                      </div>
+                    );
+                  })}
+                  <div style={{display:"flex",gap:8,marginTop:10}}>
+                    <Btn variant="whatsapp" style={{fontSize:12,padding:"8px 14px"}}
+                      onClick={e=>{
+                        e.stopPropagation();
+                        const nome = lead.tipo==="pf"?lead.dados.nome:lead.dados.razaoSocial;
+                        window.open(`https://wa.me/${lead.dados.telefone?.replace(/\D/g,"")}?text=${encodeURIComponent(`Olá ${nome}! Recebemos sua avaliação NeuroMind e em breve entraremos em contato.`)}`, "_blank");
+                      }}>
+                      ?? Responder
+                    </Btn>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- LOGIN ADMIN ----------------------------------------------------------
+function LoginAdmin({cfg, onSuccess, onClose}) {
+  const [senha, setSenha] = useState("");
+  const [erro, setErro] = useState(false);
+  const tentar = () => {
+    if(senha===cfg.senha_admin){ setErro(false); onSuccess(); }
+    else { setErro(true); setTimeout(()=>setErro(false),2000); }
+  };
+  return (
+    <div style={{
+      position:"fixed",inset:0,background:"rgba(0,0,0,.75)",
+      display:"flex",alignItems:"center",justifyContent:"center",zIndex:950,padding:24,
+    }}>
+      <div style={{
+        width:"100%",maxWidth:360,
+        background:"#071420",border:"1.5px solid #2a1a6e",
+        borderRadius:20,padding:"28px 24px",
+        boxShadow:"0 20px 60px rgba(0,0,0,.6)",
+      }}>
+        <div style={{textAlign:"center",marginBottom:22}}>
+          <span style={{fontSize:40}}>???</span>
+          <p style={{color:"#a78bfa",fontWeight:800,fontSize:18,margin:"8px 0 4px"}}>
+            Área Restrita
+          </p>
+          <p style={{color:"#4a7a80",fontSize:13,margin:0}}>
+            Insira a senha de administrador
+          </p>
+        </div>
+        <Field label="Senha">
+          <input style={{
+            ...inputStyle,
+            borderColor: erro?"#dc2626":"#1e4a5e",
+            textAlign:"center",letterSpacing:4,
+          }}
+            type="password" placeholder="••••••••"
+            value={senha} onChange={e=>setSenha(e.target.value)}
+            onKeyDown={e=>e.key==="Enter"&&tentar()}
+            autoFocus
+          />
+          {erro&&<p style={{color:"#dc2626",fontSize:12,marginTop:5,textAlign:"center"}}>
+            ? Senha incorreta
+          </p>}
+        </Field>
+        <div style={{display:"flex",gap:10,marginTop:16}}>
+          <Btn variant="secondary" onClick={onClose} full>Cancelar</Btn>
+          <Btn variant="admin" onClick={tentar} full>Entrar ?</Btn>
+        </div>
+        <p style={{color:"#2a4a5a",fontSize:10,textAlign:"center",marginTop:12}}>
+          Senha padrão: neuro2024
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// --- FORMULÁRIO PF ---------------------------------------------------------
+function FormPF({onBack, onSubmit, cfg}) {
+  const [step, setStep] = useState(0);
+  const [d, setD] = useState({
+    nome:"", cpf:"", telefone:"", email:"",
+    faixaEtaria:"", genero:"",
+    problema:"", solucao:"", faixaPreco:"",
+    aceitaEmail:false, aceitaWhatsapp:false,
+    servicos:[],
+  });
+  const up = (k,v) => setD(p=>({...p,[k]:v}));
+  const toggleSvc = s => setD(p=>({
+    ...p, servicos: p.servicos.includes(s)?p.servicos.filter(x=>x!==s):[...p.servicos,s],
+  }));
+  const steps = ["Identificação","Contato","Perfil","Avaliação","Confirmação"];
+  const canNext = () => {
+    if(step===0) return d.nome&&d.cpf;
+    if(step===1) return d.telefone&&d.email;
+    if(step===2) return d.faixaEtaria&&d.genero;
+    if(step===3) return d.problema&&d.faixaPreco;
+    if(step===4) return d.aceitaEmail||d.aceitaWhatsapp;
+    return true;
+  };
+
+  return (
+    <div>
+      <StepDots total={steps.length} current={step}/>
+      <p style={{textAlign:"center",color:"#00e5c8",fontSize:12,marginBottom:16,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase"}}>
+        {step+1}/{steps.length} · {steps[step]}
+      </p>
+
+      {step===0&&<div>
+        <Field label="Nome Completo" required>
+          <input style={inputStyle} placeholder="Seu nome completo" value={d.nome}
+            onChange={e=>up("nome",e.target.value)}/>
+        </Field>
+        <Field label="CPF" required>
+          <input style={inputStyle} placeholder="000.000.000-00" value={d.cpf}
+            onChange={e=>up("cpf",e.target.value)} maxLength={14}/>
+        </Field>
+      </div>}
+
+      {step===1&&<div>
+        <Field label="Telefone / WhatsApp" required>
+          <input style={inputStyle} placeholder="+55 (11) 99999-9999" value={d.telefone}
+            onChange={e=>up("telefone",e.target.value)}/>
+        </Field>
+        <Field label="E-mail" required>
+          <input style={inputStyle} placeholder="seu@email.com" value={d.email}
+            onChange={e=>up("email",e.target.value)} type="email"/>
+        </Field>
+      </div>}
+
+      {step===2&&<div>
+        <Field label="Faixa Etária" required>
+          <RadioGroup options={faixasEtarias} value={d.faixaEtaria}
+            onChange={v=>up("faixaEtaria",v)} columns={2}/>
+        </Field>
+        <Field label="Gênero" required>
+          <RadioGroup options={["Masculino","Feminino","Outro"]}
+            value={d.genero} onChange={v=>up("genero",v)} columns={3}/>
+        </Field>
+      </div>}
+
+      {step===3&&<div>
+        <Field label="Descreva seu problema / desafio" required>
+          <textarea style={textareaStyle} placeholder="Conte o que está enfrentando..."
+            value={d.problema} onChange={e=>up("problema",e.target.value)}/>
+        </Field>
+        <Field label="Solução que você busca">
+          <textarea style={textareaStyle} placeholder="O que espera alcançar?"
+            value={d.solucao} onChange={e=>up("solucao",e.target.value)}/>
+        </Field>
+        <Field label="Serviços de Interesse">
+          {cfg.servicos_pf.map(s=>(
+            <CheckBox key={s} label={s} checked={d.servicos.includes(s)}
+              onChange={()=>toggleSvc(s)}/>
+          ))}
+        </Field>
+        <Field label="Faixa de investimento em acompanhamento" required>
+          <RadioGroup options={faixasPreco} value={d.faixaPreco}
+            onChange={v=>up("faixaPreco",v)} columns={1}/>
+        </Field>
+      </div>}
+
+      {step===4&&<div>
+        <p style={{color:"#7ab8b0",fontSize:13,marginBottom:14}}>
+          Como prefere receber o retorno da avaliação?
+        </p>
+        <CheckBox label="?? Aceito receber retorno por E-mail" checked={d.aceitaEmail}
+          onChange={()=>up("aceitaEmail",!d.aceitaEmail)}/>
+        <CheckBox label="?? Aceito receber retorno por WhatsApp" checked={d.aceitaWhatsapp}
+          onChange={()=>up("aceitaWhatsapp",!d.aceitaWhatsapp)}/>
+        {d.aceitaWhatsapp&&(
+          <div style={{marginTop:14}}>
+            <Btn variant="whatsapp" onClick={()=>{
+              const msg=`Olá! Me chamo ${d.nome}. Preenchi a avaliação gratuita NeuroMind. Aguardo o retorno!`;
+              window.open(`https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}`,"_blank");
+            }}>?? Abrir WhatsApp</Btn>
+          </div>
+        )}
+        <div style={{marginTop:18,background:"#0a1e2d",borderRadius:12,padding:14,border:"1px solid #1a3a4a"}}>
+          <p style={{color:"#00e5c8",fontWeight:700,fontSize:13,marginBottom:8}}>?? Resumo</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.nome} · {d.genero} · {d.faixaEtaria}</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.telefone}</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.email}</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {faixasPreco.find(f=>f.value===d.faixaPreco)?.label}</p>
+          {d.servicos.length>0&&<p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.servicos.join(", ")}</p>}
+        </div>
+      </div>}
+
+      <div style={{display:"flex",gap:10,marginTop:20,justifyContent:"space-between"}}>
+        <Btn variant="secondary" onClick={step===0?onBack:()=>setStep(s=>s-1)}>? Voltar</Btn>
+        {step<steps.length-1
+          ?<Btn onClick={()=>setStep(s=>s+1)} disabled={!canNext()}>Próximo ?</Btn>
+          :<Btn onClick={()=>onSubmit(d)} disabled={!canNext()}>? Enviar</Btn>
+        }
+      </div>
+    </div>
+  );
+}
+
+// --- FORMULÁRIO PJ ---------------------------------------------------------
+function FormPJ({onBack, onSubmit, cfg}) {
+  const [step, setStep] = useState(0);
+  const [d, setD] = useState({
+    razaoSocial:"", cnpj:"", responsavel:"", cargo:"",
+    telefone:"", email:"", areAtuacao:"", numFunc:"",
+    desafio:"", objetivo:"", faixaPreco:"",
+    aceitaEmail:false, aceitaWhatsapp:false,
+    servicos:[],
+  });
+  const up = (k,v) => setD(p=>({...p,[k]:v}));
+  const toggleSvc = s => setD(p=>({
+    ...p, servicos: p.servicos.includes(s)?p.servicos.filter(x=>x!==s):[...p.servicos,s],
+  }));
+  const steps = ["Empresa","Contato","Perfil","Necessidades","Confirmação"];
+  const canNext = () => {
+    if(step===0) return d.razaoSocial&&d.cnpj;
+    if(step===1) return d.responsavel&&d.telefone&&d.email;
+    if(step===2) return d.areAtuacao&&d.numFunc;
+    if(step===3) return d.desafio&&d.faixaPreco;
+    if(step===4) return d.aceitaEmail||d.aceitaWhatsapp;
+    return true;
+  };
+
+  return (
+    <div>
+      <StepDots total={steps.length} current={step}/>
+      <p style={{textAlign:"center",color:"#00e5c8",fontSize:12,marginBottom:16,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase"}}>
+        {step+1}/{steps.length} · {steps[step]}
+      </p>
+
+      {step===0&&<div>
+        <Field label="Razão Social" required>
+          <input style={inputStyle} placeholder="Nome da empresa" value={d.razaoSocial}
+            onChange={e=>up("razaoSocial",e.target.value)}/>
+        </Field>
+        <Field label="CNPJ" required>
+          <input style={inputStyle} placeholder="00.000.000/0000-00" value={d.cnpj}
+            onChange={e=>up("cnpj",e.target.value)} maxLength={18}/>
+        </Field>
+      </div>}
+
+      {step===1&&<div>
+        <Field label="Nome do Responsável" required>
+          <input style={inputStyle} placeholder="Nome completo" value={d.responsavel}
+            onChange={e=>up("responsavel",e.target.value)}/>
+        </Field>
+        <Field label="Cargo">
+          <input style={inputStyle} placeholder="Ex: Diretor de RH" value={d.cargo}
+            onChange={e=>up("cargo",e.target.value)}/>
+        </Field>
+        <Field label="Telefone / WhatsApp" required>
+          <input style={inputStyle} placeholder="+55 (11) 99999-9999" value={d.telefone}
+            onChange={e=>up("telefone",e.target.value)}/>
+        </Field>
+        <Field label="E-mail Corporativo" required>
+          <input style={inputStyle} placeholder="contato@empresa.com" value={d.email}
+            onChange={e=>up("email",e.target.value)} type="email"/>
+        </Field>
+      </div>}
+
+      {step===2&&<div>
+        <Field label="Área de Atuação" required>
+          <select style={selectStyle} value={d.areAtuacao}
+            onChange={e=>up("areAtuacao",e.target.value)}>
+            <option value="">Selecione a área...</option>
+            {cfg.areas_empresa.map(a=><option key={a} value={a}>{a}</option>)}
+          </select>
+        </Field>
+        <Field label="Número de Funcionários" required>
+          <RadioGroup options={numFuncionarios} value={d.numFunc}
+            onChange={v=>up("numFunc",v)} columns={3}/>
+        </Field>
+      </div>}
+
+      {step===3&&<div>
+        <Field label="Principal desafio organizacional" required>
+          <textarea style={textareaStyle} placeholder="Descreva o desafio da sua empresa..."
+            value={d.desafio} onChange={e=>up("desafio",e.target.value)}/>
+        </Field>
+        <Field label="Objetivo com o programa Neuro">
+          <textarea style={textareaStyle} placeholder="O que sua empresa espera alcançar?"
+            value={d.objetivo} onChange={e=>up("objetivo",e.target.value)}/>
+        </Field>
+        <Field label="Serviços de Interesse">
+          <div style={{display:"grid",gridTemplateColumns:"1fr",gap:0}}>
+            {cfg.servicos_pj.map(s=>(
+              <CheckBox key={s} label={s} checked={d.servicos.includes(s)}
+                onChange={()=>toggleSvc(s)}/>
+            ))}
+          </div>
+        </Field>
+        <Field label="Orçamento estimado para o programa" required>
+          <RadioGroup options={faixasPreco} value={d.faixaPreco}
+            onChange={v=>up("faixaPreco",v)} columns={1}/>
+        </Field>
+      </div>}
+
+      {step===4&&<div>
+        <p style={{color:"#7ab8b0",fontSize:13,marginBottom:14}}>
+          Como prefere receber o retorno da avaliação?
+        </p>
+        <CheckBox label="?? Aceito receber retorno por E-mail" checked={d.aceitaEmail}
+          onChange={()=>up("aceitaEmail",!d.aceitaEmail)}/>
+        <CheckBox label="?? Aceito receber retorno por WhatsApp" checked={d.aceitaWhatsapp}
+          onChange={()=>up("aceitaWhatsapp",!d.aceitaWhatsapp)}/>
+        {d.aceitaWhatsapp&&(
+          <div style={{marginTop:14}}>
+            <Btn variant="whatsapp" onClick={()=>{
+              const msg=`Olá! Sou ${d.responsavel} da ${d.razaoSocial}. Preenchi a avaliação corporativa NeuroMind. Aguardo o retorno!`;
+              window.open(`https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}`,"_blank");
+            }}>?? Abrir WhatsApp</Btn>
+          </div>
+        )}
+        <div style={{marginTop:18,background:"#0a1e2d",borderRadius:12,padding:14,border:"1px solid #1a3a4a"}}>
+          <p style={{color:"#00e5c8",fontWeight:700,fontSize:13,marginBottom:8}}>?? Resumo Corporativo</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.razaoSocial} · {d.areAtuacao}</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.responsavel}{d.cargo&&` · ${d.cargo}`}</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.numFunc} funcionários</p>
+          <p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {faixasPreco.find(f=>f.value===d.faixaPreco)?.label}</p>
+          {d.servicos.length>0&&<p style={{color:"#7ab8b0",fontSize:12,margin:"2px 0"}}>?? {d.servicos.join(", ")}</p>}
+        </div>
+      </div>}
+
+      <div style={{display:"flex",gap:10,marginTop:20,justifyContent:"space-between"}}>
+        <Btn variant="secondary" onClick={step===0?onBack:()=>setStep(s=>s-1)}>? Voltar</Btn>
+        {step<steps.length-1
+          ?<Btn onClick={()=>setStep(s=>s+1)} disabled={!canNext()}>Próximo ?</Btn>
+          :<Btn onClick={()=>onSubmit(d)} disabled={!canNext()}>? Enviar</Btn>
+        }
+      </div>
+    </div>
+  );
+}
+
+// --- TELA SUCESSO ----------------------------------------------------------
+function Sucesso({tipo, dados, cfg, onReset}) {
+  const isPF = tipo==="pf";
+  return (
+    <div style={{textAlign:"center",padding:"8px 0"}}>
+      <div style={{
+        width:72, height:72, borderRadius:"50%",
+        background:"linear-gradient(135deg,#00e5c8,#00b09b)",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:32, margin:"0 auto 18px",
+        boxShadow:"0 0 40px #00e5c840",
+      }}>?</div>
+      <h2 style={{color:"#00e5c8",fontSize:20,marginBottom:8}}>Avaliação Enviada!</h2>
+      <p style={{color:"#7ab8b0",fontSize:13,maxWidth:300,margin:"0 auto 22px"}}>
+        {isPF
+          ?`Obrigado, ${dados.nome}! Nossa equipe analisará seu perfil e retornará em breve.`
+          :`Obrigado, ${dados.responsavel}! Analisaremos as necessidades da ${dados.razaoSocial}.`
+        }
+      </p>
+      <div style={{display:"flex",flexDirection:"column",gap:10,alignItems:"center"}}>
+        <Btn variant="whatsapp" onClick={()=>{
+          const n = isPF?dados.nome:dados.responsavel;
+          const msg=`Olá ${n}! Recebemos sua avaliação NeuroMind e em breve entraremos em contato.`;
+          window.open(`https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent(msg)}`,"_blank");
+        }}>?? Falar no WhatsApp</Btn>
+        <Btn variant="ghost" onClick={onReset}>Fazer nova avaliação</Btn>
+      </div>
+    </div>
+  );
+}
+
+// --- APP PRINCIPAL ---------------------------------------------------------
+export default function App() {
+  const [cfg, setCfg] = useState(CONFIG_DEFAULT);
+  const [tela, setTela] = useState("home");
+  const [tipoSucesso, setTipoSucesso] = useState(null);
+  const [dadosSucesso, setDadosSucesso] = useState(null);
+  const [leads, setLeads] = useState([]);
+
+  const [showLoginAdmin, setShowLoginAdmin] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [showConfig, setShowConfig] = useState(false);
+
+  const handleSubmit = tipo => dados => {
+    setLeads(p=>[...p,{tipo, dados, ts:Date.now()}]);
+    setTipoSucesso(tipo);
+    setDadosSucesso(dados);
+    setTela("sucesso");
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh",
+      background:"linear-gradient(160deg,#040d14 0%,#071420 55%,#030d10 100%)",
+      fontFamily:"'Segoe UI',system-ui,sans-serif",
+      display:"flex", flexDirection:"column", alignItems:"center",
+      padding:"20px 14px 48px",
+    }}>
+      {/* Modais */}
+      {showLoginAdmin&&(
+        <LoginAdmin cfg={cfg}
+          onSuccess={()=>{setShowLoginAdmin(false);setShowAdmin(true);}}
+          onClose={()=>setShowLoginAdmin(false)}
+        />
+      )}
+      {showAdmin&&(
+        <PainelAdmin leads={leads} cfg={cfg}
+          onClose={()=>setShowAdmin(false)}
+          onOpenConfig={()=>{setShowAdmin(false);setShowConfig(true);}}
+        />
+      )}
+      {showConfig&&(
+        <PainelConfig cfg={cfg} setCfg={setCfg}
+          onClose={()=>{setShowConfig(false);setShowAdmin(true);}}
+        />
+      )}
+
+      {/* Header */}
+      <div style={{width:"100%",maxWidth:520,marginBottom:20}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <div style={{display:"flex",alignItems:"center",gap:11}}>
+            <div style={{
+              width:40, height:40, borderRadius:11,
+              background:"linear-gradient(135deg,#00e5c8,#00b09b)",
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontSize:20, flexShrink:0,
+            }}>??</div>
+            <div>
+              <h1 style={{color:"#e0f4f0",fontSize:18,fontWeight:800,margin:0}}>{cfg.nome_empresa}</h1>
+              <p style={{color:"#4a7a80",fontSize:11,margin:0}}>{cfg.slogan}</p>
+            </div>
+          </div>
+          {/* Botões Admin + Config */}
+          <div style={{display:"flex",gap:7}}>
+            <button onClick={()=>setShowLoginAdmin(true)} style={{
+              background:"linear-gradient(135deg,rgba(124,58,237,.15),rgba(91,33,182,.1))",
+              border:"1px solid #4a1a9e", borderRadius:9,
+              color:"#a78bfa", cursor:"pointer", padding:"7px 12px",
+              fontSize:12, fontFamily:"inherit", fontWeight:700,
+              display:"flex", alignItems:"center", gap:5,
+            }}>
+              ??? <span style={{display:"none"}}>Admin</span>
+              <span>Admin</span>
+            </button>
+            <button onClick={()=>{setShowLoginAdmin(false);setShowConfig(true);}} style={{
+              background:"linear-gradient(135deg,rgba(245,158,11,.15),rgba(217,119,6,.1))",
+              border:"1px solid #92400e", borderRadius:9,
+              color:"#f59e0b", cursor:"pointer", padding:"7px 12px",
+              fontSize:12, fontFamily:"inherit", fontWeight:700,
+              display:"flex", alignItems:"center", gap:5,
+            }}>
+              ?? <span>Config</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Card principal */}
+      <div style={{
+        width:"100%", maxWidth:520,
+        background:"rgba(7,20,32,.9)",
+        border:"1.5px solid #1a3a4a",
+        borderRadius:20, padding:"24px 22px",
+        boxShadow:"0 8px 48px rgba(0,0,0,.5), 0 0 0 1px rgba(0,229,200,.04)",
+      }}>
+        {tela==="home"&&(
+          <div>
+            <div style={{
+              background:"linear-gradient(135deg,rgba(0,229,200,.07),rgba(0,176,155,.03))",
+              border:"1px solid rgba(0,229,200,.12)", borderRadius:14,
+              padding:"18px 16px", marginBottom:24, textAlign:"center",
+            }}>
+              <p style={{color:"#00e5c8",fontWeight:800,fontSize:15,marginBottom:5}}>
+                ?? Avaliação Gratuita
+              </p>
+              <p style={{color:"#4a7a80",fontSize:13,margin:0}}>
+                Descubra como a Neurociência pode transformar sua vida ou negócio.
+                Selecione o tipo de avaliação abaixo:
+              </p>
+            </div>
+
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:20}}>
+              {[
+                {icon:"??",title:"Pessoa Física",sub:"CPF · Individual",tela:"pf",cor:"#00e5c8"},
+                {icon:"??",title:"Pessoa Jurídica",sub:"CNPJ · Empresa",tela:"pj",cor:"#f59e0b"},
+              ].map(item=>(
+                <button key={item.tela} onClick={()=>setTela(item.tela)} style={{
+                  background:"linear-gradient(160deg,#0a1e2d,#071420)",
+                  border:"1.5px solid #1a3a4a", borderRadius:16, padding:"20px 14px",
+                  cursor:"pointer", textAlign:"center", transition:"all .25s",
+                  color:"inherit",
+                }}
+                  onMouseEnter={e=>{e.currentTarget.style.borderColor=item.cor;e.currentTarget.style.transform="translateY(-2px)";}}
+                  onMouseLeave={e=>{e.currentTarget.style.borderColor="#1a3a4a";e.currentTarget.style.transform="translateY(0)";}}
+                >
+                  <div style={{fontSize:34,marginBottom:8}}>{item.icon}</div>
+                  <p style={{color:"#e0f4f0",fontWeight:700,fontSize:14,margin:"0 0 4px"}}>{item.title}</p>
+                  <p style={{color:"#4a7a80",fontSize:11,margin:0}}>{item.sub}</p>
+                </button>
+              ))}
+            </div>
+
+            <div style={{textAlign:"center",paddingTop:4}}>
+              <p style={{color:"#2a5a6a",fontSize:12,marginBottom:10}}>Prefere falar diretamente?</p>
+              <Btn variant="whatsapp" onClick={()=>window.open(
+                `https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent("Olá! Gostaria de informações sobre os serviços NeuroMind.")}`,
+                "_blank"
+              )}>?? WhatsApp Direto</Btn>
+            </div>
+          </div>
+        )}
+
+        {tela==="pf"&&(
+          <div>
+            <div style={{display:"flex",alignItems:"center",gap:9,marginBottom:18}}>
+              <span style={{fontSize:20}}>??</span>
+              <h2 style={{color:"#e0f4f0",fontSize:16,fontWeight:800,margin:0}}>Avaliação Pessoa Física</h2>
+            </div>
+            <FormPF onBack={()=>setTela("home")} onSubmit={handleSubmit("pf")} cfg={cfg}/>
+          </div>
+        )}
+
+        {tela==="pj"&&(
+          <div>
+            <div style={{display:"flex",alignItems:"center",gap:9,marginBottom:18}}>
+              <span style={{fontSize:20}}>??</span>
+              <h2 style={{color:"#e0f4f0",fontSize:16,fontWeight:800,margin:0}}>Avaliação Empresarial</h2>
+            </div>
+            <FormPJ onBack={()=>setTela("home")} onSubmit={handleSubmit("pj")} cfg={cfg}/>
+          </div>
+        )}
+
+        {tela==="sucesso"&&(
+          <Sucesso tipo={tipoSucesso} dados={dadosSucesso} cfg={cfg}
+            onReset={()=>{setTela("home");setDadosSucesso(null);}}/>
+        )}
+      </div>
+
+      <p style={{color:"#0d2535",fontSize:10,marginTop:20,textAlign:"center"}}>
+        {cfg.nome_empresa} · {cfg.email_contato}
+      </p>
+    </div>
+  );
+}
